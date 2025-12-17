@@ -1,0 +1,78 @@
+name: CI/CD Pipeline - Docker & Terraform
+
+# Se activa automáticamente al hacer push a las ramas 'main' o 'qa'
+on:
+  push:
+    branches:
+      - main
+      - qa
+
+jobs:
+  # TRABAJO 1: Construir la imagen y subirla a DockerHub
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v3
+
+      - name: Login en DockerHub
+        uses: docker/login-action@v2
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Construir y Subir Imagen
+        uses: docker/build-push-action@v4
+        with:
+          context: .
+          push: true
+          # La imagen tendrá el tag de la rama (ej: usuario/repo:qa o usuario/repo:main)
+          tags: ${{ secrets.DOCKER_USERNAME }}/taller_clase:${{ github.ref_name }}
+
+  # TRABAJO 2: Desplegar Infraestructura en AWS con Terraform
+  deploy-infra:
+    needs: build-and-push # Espera a que termine el docker build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./terraform # <--- ASEGÚRATE QUE TU MAIN.TF ESTÉ EN ESTA CARPETA
+
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v3
+
+      - name: Configurar Credenciales AWS
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          # IMPORTANTE: Esto es obligatorio para tus credenciales de laboratorio (Academy)
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-west-2 # Detecté esta región en tu token
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v2
+        with:
+          terraform_version: 1.5.0
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Seleccionar/Crear Workspace
+        # Crea un ambiente separado para QA y MAIN
+        run: |
+          terraform workspace select ${{ github.ref_name }} || terraform workspace new ${{ github.ref_name }}
+
+      - name: Terraform Plan
+        # Prepara el plan inyectando la imagen correcta según la rama
+        run: |
+          terraform plan \
+          -var="environment=${{ github.ref_name }}" \
+          -var="docker_image=${{ secrets.DOCKER_USERNAME }}/taller_clase:${{ github.ref_name }}"
+
+      - name: Terraform Apply
+        # Aplica los cambios automáticamente
+        run: |
+          terraform apply -auto-approve \
+          -var="environment=${{ github.ref_name }}" \
+          -var="docker_image=${{ secrets.DOCKER_USERNAME }}/taller_clase:${{ github.ref_name }}"

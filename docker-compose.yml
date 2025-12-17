@@ -1,0 +1,43 @@
+version: "3.8"
+
+services:
+  app:
+    container_name: mi-agenda-app
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - DB_HOST=db_server
+      - DB_USER=root
+      - DB_PASSWORD=secret
+      - DB_NAME=agenda_db
+    # ESTO ES NUEVO: Espera a que la DB esté "healthy" (sana)
+    depends_on:
+      db_server:
+        condition: service_healthy
+    restart: always
+
+  db_server:
+    container_name: mi-agenda-db
+    image: mysql:5.7
+    environment:
+      - MYSQL_ROOT_PASSWORD=secret
+      - MYSQL_DATABASE=agenda_db
+    ports:
+      - "3307:3306"
+    # ESTO ES NUEVO: La DB se revisa a sí misma cada 10 segundos
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-psecret",
+        ]
+      timeout: 20s
+      retries: 10
+    restart: always
