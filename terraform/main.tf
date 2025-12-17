@@ -31,9 +31,10 @@ resource "aws_security_group" "web_sg" {
 
 # 2. Crear la Instancia EC2
 resource "aws_instance" "app_server" {
-  ami           = "ami-03f65b8614a860c29" # Ubuntu 20.04 en us-west-2
+  ami           = "ami-03f65b8614a860c29" # Asegúrate que esta AMI sea válida en us-west-2
   instance_type = "t2.micro"
-  key_name      = "vockey" # Clave SSH usual en laboratorios (o pon la tuya si tienes)
+  
+  # key_name      = "vockey"  <--- ¡BORRA O COMENTA ESTA LÍNEA CON #!
 
   vpc_security_group_ids = [aws_security_group.web_sg.id]
 
@@ -41,7 +42,6 @@ resource "aws_instance" "app_server" {
     Name = "AgendaApp-${var.environment}"
   }
 
-  # Script de inicio: Instala Docker y corre tu imagen
   user_data = <<-EOF
               #!/bin/bash
               apt-get update
